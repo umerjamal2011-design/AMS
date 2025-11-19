@@ -1,0 +1,19 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { useQuery } from '@tanstack/react-query';
+import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, Tooltip, Legend, BarChart, Bar, YAxis } from 'recharts';
+import { DashboardShell } from '@/components/layout/DashboardShell';
+import { Card } from '@/components/ui/Card';
+import { adminService } from '@/services/admin';
+export default function AdminDashboard() {
+    const { data: metrics, isLoading, error } = useQuery({
+        queryKey: ['admin-overview'],
+        queryFn: adminService.fetchOverview,
+    });
+    if (isLoading) {
+        return (_jsx(DashboardShell, { title: "School Overview", role: "admin", children: _jsx("div", { className: "flex items-center justify-center h-64", children: _jsx("p", { className: "text-slate-500", children: "Loading dashboard data..." }) }) }));
+    }
+    if (error) {
+        return (_jsx(DashboardShell, { title: "School Overview", role: "admin", children: _jsxs("div", { className: "rounded-lg bg-rose-50 border border-rose-200 p-4 text-rose-700", children: [_jsx("p", { className: "font-semibold", children: "Error loading dashboard" }), _jsx("p", { className: "text-sm mt-1", children: error instanceof Error ? error.message : 'Failed to fetch data' })] }) }));
+    }
+    return (_jsxs(DashboardShell, { title: "School Overview", role: "admin", children: [_jsxs("div", { className: "grid gap-6 lg:grid-cols-3", children: [_jsxs(Card, { title: "Active Students", children: [_jsx("p", { className: "text-3xl font-semibold text-slate-900", children: metrics?.students.total ?? '—' }), _jsxs("p", { className: "mt-2 text-sm text-slate-500", children: [metrics?.students.delta ?? 0, "% vs last month"] })] }), _jsxs(Card, { title: "Attendance Rate", children: [_jsx("p", { className: "text-3xl font-semibold text-slate-900", children: metrics ? `${Math.round(metrics.attendance.rate * 100)}%` : '—' }), _jsx("p", { className: "mt-2 text-sm text-slate-500", children: "Daily average across all classes" })] }), _jsxs(Card, { title: "Teacher Coverage", children: [_jsx("p", { className: "text-3xl font-semibold text-slate-900", children: metrics?.teachers.coverage ?? '—' }), _jsx("p", { className: "mt-2 text-sm text-slate-500", children: "Classes assigned to teachers" })] })] }), _jsxs("div", { className: "mt-6 grid gap-6 lg:grid-cols-5", children: [_jsx(Card, { title: "Attendance Trend", className: "lg:col-span-3", children: _jsx("div", { className: "h-72", children: _jsx(ResponsiveContainer, { width: "100%", height: "100%", children: _jsxs(AreaChart, { data: metrics?.attendance.history ?? [], children: [_jsx("defs", { children: _jsxs("linearGradient", { id: "colorPresent", x1: "0", y1: "0", x2: "0", y2: "1", children: [_jsx("stop", { offset: "5%", stopColor: "#2563eb", stopOpacity: 0.8 }), _jsx("stop", { offset: "95%", stopColor: "#2563eb", stopOpacity: 0.1 })] }) }), _jsx(CartesianGrid, { strokeDasharray: "3 3" }), _jsx(XAxis, { dataKey: "date" }), _jsx(YAxis, { tickFormatter: (value) => `${value}%` }), _jsx(Tooltip, { formatter: (value) => `${value}%` }), _jsx(Area, { type: "monotone", dataKey: "present", stroke: "#2563eb", fill: "url(#colorPresent)", name: "Present" }), _jsx(Area, { type: "monotone", dataKey: "absent", stroke: "#f97316", fill: "#fed7aa", name: "Absent" })] }) }) }) }), _jsx(Card, { title: "Class Distribution", className: "lg:col-span-2", children: _jsx("div", { className: "h-72", children: _jsx(ResponsiveContainer, { width: "100%", height: "100%", children: _jsxs(BarChart, { data: metrics?.classes.distribution ?? [], children: [_jsx(CartesianGrid, { strokeDasharray: "3 3" }), _jsx(XAxis, { dataKey: "name" }), _jsx(YAxis, {}), _jsx(Tooltip, {}), _jsx(Legend, {}), _jsx(Bar, { dataKey: "students", fill: "#2563eb", name: "Students" }), _jsx(Bar, { dataKey: "attendance", fill: "#f97316", name: "Attendance %" })] }) }) }) })] })] }));
+}

@@ -3,118 +3,113 @@ setlocal EnableDelayedExpansion
 
 set "ROOT=%~dp0"
 for %%I in ("%ROOT%") do set "ROOT=%%~fI"
+set "LARAVEL_DIR=%ROOT%laravel-api"
 
 echo Checking prerequisites...
 call :checkCommand node "Node.js"
 if errorlevel 1 goto :error
 call :checkCommand npm "npm"
 if errorlevel 1 goto :error
+call :checkCommand php "PHP"
+if errorlevel 1 goto :error
+call :checkCommand composer "Composer"
+if errorlevel 1 goto :error
 call :checkCommand pwsh "PowerShell (pwsh)"
 if errorlevel 1 goto :error
 
 if not exist "%ROOT%package.json" (
-	echo [ERROR] package.json not found at %ROOT%
-	goto :error
+    echo [ERROR] package.json not found at %ROOT%
+    goto :error
 )
 
 if not exist "%ROOT%node_modules" (
-	echo Installing project dependencies...
-	pushd "%ROOT%" >nul
-	call npm install
-	if errorlevel 1 (
-		popd >nul
-		echo [ERROR] npm install failed.
-		goto :error
-	)
-	popd >nul
+    echo Installing npm workspaces...
+    pushd "%ROOT%" >nul
+    call npm install
+    if errorlevel 1 (
+        popd >nul
+        echo [ERROR] npm install failed.
+        goto :error
+    )
+    popd >nul
 ) else (
-	echo Dependencies already installed. Skipping npm install.
+    echo npm dependencies already present.
 )
 
-
-set "DB_PATH=%ROOT%server\prisma\dev.db"
-set "NEED_SEED=0"
-if not exist "%DB_PATH%" set "NEED_SEED=1"
-
-if not exist "%ROOT%server\node_modules\.prisma\client\index.js" (
-	echo Generating Prisma client...
-	pushd "%ROOT%" >nul
-	call npm exec --workspace server prisma generate
-	if errorlevel 1 (
-		popd >nul
-		echo [ERROR] Prisma client generation failed.
-		goto :error
-	)
-	popd >nul
+if not exist "%LARAVEL_DIR%\vendor" (
+    echo Installing Laravel composer dependencies...
+    pushd "%LARAVEL_DIR%" >nul
+    call composer install
+    if errorlevel 1 (
+        popd >nul
+        echo [ERROR] composer install failed.
+        goto :error
+    )
+    popd >nul
 ) else (
-	echo Prisma client already generated.
+    echo Laravel vendor directory found. Skipping composer install.
 )
 
-echo Applying database migrations (if needed)...
-pushd "%ROOT%" >nul
-call npm exec --workspace server prisma migrate deploy
+if not exist "%LARAVEL_DIR%\.env" (
+    if exist "%LARAVEL_DIR%\.env.example" (
+        echo Creating laravel-api\.env from template...
+        copy /Y "%LARAVEL_DIR%\.env.example" "%LARAVEL_DIR%\.env" >nul
+        pushd "%LARAVEL_DIR%" >nul
+        php artisan key:generate >nul
+        popd >nul
+    ) else (
+        echo [ERROR] laravel-api\.env.example not found.
+        goto :error
+    )
+) else (
+    echo Found existing laravel-api\.env.
+)
+
+if not exist "%LARAVEL_DIR%\database" (
+    mkdir "%LARAVEL_DIR%\database" >nul
+)
+if not exist "%LARAVEL_DIR%\database\database.sqlite" (
+    echo Preparing SQLite database for Laravel...
+    type nul > "%LARAVEL_DIR%\database\database.sqlite"
+) else (
+    echo Laravel SQLite database already present.
+)
+
+echo Running Laravel migrations and seeder...
+pushd "%LARAVEL_DIR%" >nul
+php artisan migrate --seed
 if errorlevel 1 (
-	popd >nul
-	echo [ERROR] Prisma migrations failed.
-	goto :error
+    popd >nul
+    echo [ERROR] php artisan migrate --seed failed.
+    goto :error
 )
 popd >nul
 
-if %NEED_SEED%==1 (
-	echo Seeding SQLite database with sample data...
-	pushd "%ROOT%" >nul
-	call npm run seed --workspace server
-	if errorlevel 1 (
-		popd >nul
-		echo [ERROR] Database seed failed.
-		goto :error
-	)
-	popd >nul
-) else (
-	echo SQLite database already present. Skipping seed.
-)
+echo Starting Laravel API (http://127.0.0.1:4000)...
+start "Laravel API" pwsh -NoExit -Command "cd '%LARAVEL_DIR%'; php artisan serve --host 127.0.0.1 --port 4000"
 
-if not exist "%ROOT%server\.env" (
-	echo Creating server\.env from template...
-	if exist "%ROOT%server\.env.example" (
-		copy /Y "%ROOT%server\.env.example" "%ROOT%server\.env" >nul
-		echo [INFO] Generated server\.env. Review the secrets before running in production.
-	) else (
-		echo [ERROR] server\.env is missing and no template was found.
-		goto :error
-	)
-) else (
-	echo Found existing server\.env.
-)
-
-echo Starting AMS backend...
-start "AMS Backend" pwsh -NoExit -Command "cd '%ROOT%'; npm run dev --workspace server"
-
-echo Starting AMS frontend...
+echo Starting AMS frontend (Vite)...
 start "AMS Frontend" pwsh -NoExit -Command "cd '%ROOT%'; npm run dev --workspace client"
 
-echo Waiting for services to start...
+echo Waiting for services to warm up...
 timeout /t 5 /nobreak >nul
 
-echo Opening browser...
+echo Opening browser at http://localhost:5173 ...
 start http://localhost:5173
 
-echo Verifying backend is reachable on http://localhost:4000/health ...
-pwsh -NoProfile -Command "try { $response = Invoke-WebRequest -Uri 'http://localhost:4000/health' -UseBasicParsing -TimeoutSec 5; if ($response.StatusCode -eq 200) { Write-Host '[OK] Backend responded successfully.' } else { Write-Warning ('[WARN] Backend responded with status ' + $response.StatusCode) } } catch { Write-Error '[ERROR] Backend is not responding. Check the AMS Backend window for details.' }"
-
-PAUSE
+echo All set! Watch the terminal windows for logs.
 goto :EOF
 
 :checkCommand
 where %1 >nul 2>nul
 if errorlevel 1 (
-	echo [ERROR] Required command %2 is not available in PATH.
-	exit /b 1
+    echo [ERROR] Required command %2 is not available in PATH.
+    exit /b 1
 )
 exit /b 0
 
 :error
 echo.
-echo Startup aborted due to missing requirements.
+echo Startup aborted due to missing requirements or failed setup.
 PAUSE
 exit /b 1

@@ -1,45 +1,110 @@
-# AMS – School Attendance Management System
+# AMS – Attendance Management System
 
-This monorepo hosts a full-stack School Attendance Management Dashboard with an admin and teacher experience. The frontend is built with React (Vite + TypeScript + Tailwind CSS) and the backend uses Express, TypeScript, Prisma, and SQLite (through Prisma).
+AMS is the TaleemX monorepo that contains the React SPA, the production Laravel API, and the legacy Node/Prisma backend (kept for reference). This README focuses on the current day-to-day workflow so a fresh clone can be running in minutes.
 
-## Project Structure
+## Repository Layout
 
-```
-.
-├── client/        # Vite React frontend
-├── server/        # Express API backend
-├── package.json   # npm workspaces root configuration
-└── README.md
-```
+| Path | Description | Status |
+| --- | --- | --- |
+| `client/` | Vite + React + TypeScript + Tailwind SPA. Talks to `/api` via axios with credentials. | Active |
+| `laravel-api/` | Laravel 12 backend (PHP 8.2). Runs locally via `php artisan serve` and in production on Hostinger. | Active |
+| `server/` | Original Express + Prisma API. Use only for historical comparison or tests. | Legacy |
+| `docs/` | Operations handbook, Hostinger deployment notes, migration plan, docs index. | Active |
+| `scripts/deploy_hostinger.py` | SSH deployer that uploads archives and runs artisan tasks on Hostinger. | Active |
 
-## Requirements
+> Need more context? `docs/README.md` explains every document and whether it’s authoritative or archival.
 
-- Node.js 18.18+
-- npm 9+
-- PowerShell (pwsh) for the optional helper script (`start.bat`)
+## Prerequisites
 
-## Getting Started
+- Node.js ≥ 18.18 and npm ≥ 9
+- PHP ≥ 8.2 and Composer
+- Git Bash or PowerShell (Windows) / any shell (macOS/Linux)
+- Optional: Python 3.11+ if you want to run the automated Hostinger deploy script
+
+## Quick Start (Windows) – `start.bat`
+
+The root `start.bat` provisions everything for the Laravel + React stack:
+
+1. Verifies `node`, `npm`, `php`, `composer`, and `pwsh` are on `PATH`.
+2. Runs `npm install` (workspace-aware) if needed.
+3. Runs `composer install` inside `laravel-api/` when `vendor/` is missing.
+4. Creates `laravel-api/.env` from `.env.example`, generates an `APP_KEY`, and ensures `database/database.sqlite` exists.
+5. Executes `php artisan migrate --seed` so the seeded accounts are ready.
+6. Launches `php artisan serve --host 127.0.0.1 --port 4000` and `npm run dev --workspace client` in separate PowerShell windows.
+7. Opens `http://localhost:5173` in your browser.
+
+Everything it touches (`node_modules`, `.env`, SQLite DB) is already gitignored, so you can run it on a clean clone and commit afterward with no noise.
+
+## Manual Local Setup (All Platforms)
 
 ```bash
-# install dependencies for both workspaces
+# 1. Install JS dependencies
 npm install
 
-# generate .env from template (done automatically by start.bat, otherwise copy manually)
-copy server\.env.example server\.env  # Windows
-cp server/.env.example server/.env      # macOS/Linux
+# 2. Install Laravel dependencies
+cd laravel-api
+composer install
 
-# start API and client together
-npm run dev
+# 3. Create env + key (once per machine)
+cp .env.example .env          # use `copy` on Windows
+php artisan key:generate
 
-# or start them individually
-npm run dev:server
-npm run dev:client
+# 4. Prepare SQLite DB and seed data
+touch database/database.sqlite   # `type nul >` on Windows
+php artisan migrate --seed
+
+# 5. Run the services (two terminals)
+php artisan serve --host=127.0.0.1 --port=4000
+cd .. && npm run dev --workspace client
 ```
 
-> ℹ️ First-time setup: after the dependencies finish installing, the SQLite database lives at `server/prisma/dev.db`. Run `npm run migrate --workspace server` (if you introduce new schema changes) and `npm run seed --workspace server` to load the default accounts and sample data.
+Set `client/.env.local` if you want to override the API origin (defaults to `/api`, which becomes `http://localhost:4000/api` when running through Vite).
 
-### One-click startup (Windows)
+### Legacy Node API (Optional)
 
-Run `start.bat` from the repository root. It checks that Node/npm/Pwsh are available, installs dependencies if needed, generates `server/.env` from the template, launches both dev servers in separate terminals, and opens the frontend in your browser. The script finishes with a quick health check against `http://localhost:4000/health` so you know the API is reachable.
+Need the old Express server for regression testing?
 
-See the `client/README.md` and `server/README.md` for detailed instructions.
+```powershell
+npm run dev --workspace server
+```
+
+It also binds to `http://localhost:4000`, so don’t run it at the same time as the Laravel API.
+
+## Tests & Linting
+
+```powershell
+npm run test --workspace client        # Vitest (frontend)
+php artisan test --working-dir laravel-api
+npm run test --workspace server        # Legacy API
+
+npm run lint --workspaces              # ESLint (client + server)
+npm run format --workspaces            # Prettier check
+cd laravel-api && ./vendor/bin/pint   # Laravel Pint
+```
+
+## Deployment Overview
+
+1. Build artifacts:
+	```powershell
+	npm run build --workspace client
+	tar -czf deploy/client-dist.tar.gz -C client/dist .
+
+	composer install --no-dev --optimize-autoloader --working-dir laravel-api
+	php laravel-api/artisan config:cache
+	tar -czf deploy/laravel-api-prod.tar.gz -C laravel-api .
+	```
+2. Deploy via SSH:
+	```powershell
+	.\.venv\Scripts\python.exe scripts\deploy_hostinger.py \
+	  --host 145.79.28.24 --port 65002 \
+	  --username u836285457 --password "Makemerich100%"
+	```
+
+All verification steps, manual fallbacks, and server credentials live in `docs/operations-handbook.md` (authoritative) and `docs/deployment-hostinger.md` (manual reference).
+
+## Reference Accounts (seeded)
+
+- Admin: `admin@school.com` / `admin123`
+- Teacher: `{class}-teacher@school.com` / `teacher123` (e.g., `play-group-teacher@school.com`)
+
+Keep this README in sync with any new workflows, and update `docs/README.md` if you add more reference material.

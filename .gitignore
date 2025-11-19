@@ -1,25 +1,57 @@
-# Dependencies
+tools/hostinger-cli/config.local.json
+tools/hostinger-cli/__tmp_phpinfo.php
+
+# Node / workspace installs
 node_modules/
 **/node_modules/
 pnpm-lock.yaml
 yarn.lock
 package-lock.json
 
-# Build outputs
+# PHP / Composer
+vendor/
+**/vendor/
+composer.lock
+
+# Python virtual envs
+.venv/
+
+# Build artifacts & bundles
 dist/
 build/
 coverage/
+client/dist/
+server/dist/
+deploy/*.tar.gz
+deploy/*.zip
+laravel-api/public/storage
+laravel-api/bootstrap/cache/*.php
+!laravel-api/bootstrap/cache/.gitignore
 
+# TypeScript
 *.tsbuildinfo
 
 # Database artifacts
 server/prisma/dev.db
 server/prisma/dev.db-journal
+*.sqlite
+*.sqlite-journal
 
 # Environment files
 .env
 .env.*
 !.env.example
+client/.env
+client/.env.local
+laravel-api/.env
+laravel-api/.env.local
+server/.env
+server/.env.local
+
+# Laravel runtime data
+laravel-api/storage/
+!laravel-api/storage/*.gitignore
+!laravel-api/storage/**/.gitignore
 
 # Logs
 npm-debug.log*
@@ -27,8 +59,12 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.log
+storage/logs/
 
-# Editor directories and files
+# IDE / OS
+*.swp
+*.swo
+.history/
 .vscode/
 .idea/
 *.iml
