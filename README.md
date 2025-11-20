@@ -23,7 +23,7 @@ AMS is the TaleemX monorepo that contains the React SPA, the production Laravel 
 
 ## Quick Start (Windows) – `start.bat`
 
-`start.bat` is the zero-config bootstrap for the Express/Prisma API (`server/`) plus the Vite client (`client/`) that we use for QA smoke tests. From a completely fresh clone it will:
+`start.bat` is the zero-config bootstrap for the Express/Prisma API (`server/`) plus the Vite client (`client/`) that we use for QA smoke tests. It prefers PowerShell 7 (`pwsh`) but automatically falls back to the Windows PowerShell that ships with Windows 11, so no extra installs are required on a stock machine. From a completely fresh clone it will:
 
 1. Check that `node`, `npm`, `npx`, and `pwsh` are on `PATH`.
 2. Run `npm install --workspaces` the first time so both workspaces have dependencies.
