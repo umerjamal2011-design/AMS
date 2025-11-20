@@ -3,16 +3,19 @@ setlocal EnableDelayedExpansion
 
 set "ROOT=%~dp0"
 for %%I in ("%ROOT%") do set "ROOT=%%~fI"
-set "LARAVEL_DIR=%ROOT%laravel-api"
+set "SERVER_DIR=%ROOT%server"
+set "CLIENT_DIR=%ROOT%client"
+set "SERVER_ENV=%SERVER_DIR%\.env"
+set "CLIENT_ENV=%CLIENT_DIR%\.env"
+set "SCRIPTS_DIR=%ROOT%scripts"
+set "NORMALIZE_ENV_SCRIPT=%SCRIPTS_DIR%\normalize-server-env.ps1"
 
 echo Checking prerequisites...
 call :checkCommand node "Node.js"
 if errorlevel 1 goto :error
 call :checkCommand npm "npm"
 if errorlevel 1 goto :error
-call :checkCommand php "PHP"
-if errorlevel 1 goto :error
-call :checkCommand composer "Composer"
+call :checkCommand npx "npx"
 if errorlevel 1 goto :error
 call :checkCommand pwsh "PowerShell (pwsh)"
 if errorlevel 1 goto :error
@@ -22,10 +25,15 @@ if not exist "%ROOT%package.json" (
     goto :error
 )
 
+if not exist "%NORMALIZE_ENV_SCRIPT%" (
+    echo [ERROR] Helper script not found at %NORMALIZE_ENV_SCRIPT%.
+    goto :error
+)
+
 if not exist "%ROOT%node_modules" (
-    echo Installing npm workspaces...
+    echo Installing workspace dependencies ^(this can take a minute^)...
     pushd "%ROOT%" >nul
-    call npm install
+    call npm install --workspaces
     if errorlevel 1 (
         popd >nul
         echo [ERROR] npm install failed.
@@ -33,63 +41,76 @@ if not exist "%ROOT%node_modules" (
     )
     popd >nul
 ) else (
-    echo npm dependencies already present.
+    echo npm workspaces already installed.
 )
 
-if not exist "%LARAVEL_DIR%\vendor" (
-    echo Installing Laravel composer dependencies...
-    pushd "%LARAVEL_DIR%" >nul
-    call composer install
-    if errorlevel 1 (
-        popd >nul
-        echo [ERROR] composer install failed.
-        goto :error
-    )
-    popd >nul
-) else (
-    echo Laravel vendor directory found. Skipping composer install.
-)
-
-if not exist "%LARAVEL_DIR%\.env" (
-    if exist "%LARAVEL_DIR%\.env.example" (
-        echo Creating laravel-api\.env from template...
-        copy /Y "%LARAVEL_DIR%\.env.example" "%LARAVEL_DIR%\.env" >nul
-        pushd "%LARAVEL_DIR%" >nul
-        php artisan key:generate >nul
-        popd >nul
+if not exist "%SERVER_ENV%" (
+    if exist "%SERVER_DIR%\.env.example" (
+        echo Creating server\.env from template...
+        copy /Y "%SERVER_DIR%\.env.example" "%SERVER_ENV%" >nul
     ) else (
-        echo [ERROR] laravel-api\.env.example not found.
+        echo [ERROR] server\.env.example not found.
         goto :error
     )
 ) else (
-    echo Found existing laravel-api\.env.
+    echo Found existing server\.env.
 )
 
-if not exist "%LARAVEL_DIR%\database" (
-    mkdir "%LARAVEL_DIR%\database" >nul
-)
-if not exist "%LARAVEL_DIR%\database\database.sqlite" (
-    echo Preparing SQLite database for Laravel...
-    type nul > "%LARAVEL_DIR%\database\database.sqlite"
+call :normalizeServerEnv
+if errorlevel 1 goto :error
+
+if not exist "%CLIENT_ENV%" (
+    echo VITE_API_BASE_URL=http://localhost:4000/api>"%CLIENT_ENV%"
+    echo Created client\.env with default API URL.
 ) else (
-    echo Laravel SQLite database already present.
+    echo Found existing client\.env.
 )
 
-echo Running Laravel migrations and seeder...
-pushd "%LARAVEL_DIR%" >nul
-php artisan migrate --seed
+if not exist "%SERVER_DIR%\prisma" (
+    mkdir "%SERVER_DIR%\prisma" >nul
+)
+if not exist "%SERVER_DIR%\prisma\dev.db" (
+    echo Initializing local SQLite database...
+    type nul > "%SERVER_DIR%\prisma\dev.db"
+) else (
+    echo Prisma dev.db already present.
+)
+
+echo Generating Prisma client...
+pushd "%SERVER_DIR%" >nul
+call npx prisma generate
 if errorlevel 1 (
     popd >nul
-    echo [ERROR] php artisan migrate --seed failed.
+    echo [ERROR] Prisma generate failed.
     goto :error
 )
 popd >nul
 
-echo Starting Laravel API (http://127.0.0.1:4000)...
-start "Laravel API" pwsh -NoExit -Command "cd '%LARAVEL_DIR%'; php artisan serve --host 127.0.0.1 --port 4000"
+echo Applying database migrations...
+pushd "%ROOT%" >nul
+call npm run migrate --workspace server
+if errorlevel 1 (
+    popd >nul
+    echo [ERROR] Database migrations failed.
+    goto :error
+)
+popd >nul
+
+echo Seeding baseline data...
+pushd "%ROOT%" >nul
+call npm run seed --workspace server
+if errorlevel 1 (
+    popd >nul
+    echo [ERROR] Database seed failed.
+    goto :error
+)
+popd >nul
+
+echo Starting AMS API (http://127.0.0.1:4000)...
+start "AMS API" pwsh -NoExit -Command "cd '%SERVER_DIR%'; npm run dev"
 
 echo Starting AMS frontend (Vite)...
-start "AMS Frontend" pwsh -NoExit -Command "cd '%ROOT%'; npm run dev --workspace client"
+start "AMS Frontend" pwsh -NoExit -Command "cd '%CLIENT_DIR%'; npm run dev"
 
 echo Waiting for services to warm up...
 timeout /t 5 /nobreak >nul
@@ -97,13 +118,25 @@ timeout /t 5 /nobreak >nul
 echo Opening browser at http://localhost:5173 ...
 start http://localhost:5173
 
-echo All set! Watch the terminal windows for logs.
+echo All set^! Watch the terminal windows for logs.
 goto :EOF
 
 :checkCommand
 where %1 >nul 2>nul
 if errorlevel 1 (
     echo [ERROR] Required command %2 is not available in PATH.
+    exit /b 1
+)
+exit /b 0
+
+:normalizeServerEnv
+if not exist "%SERVER_ENV%" (
+    echo [ERROR] server\.env missing and could not be created.
+    exit /b 1
+)
+pwsh -NoProfile -File "%NORMALIZE_ENV_SCRIPT%" -EnvPath "%SERVER_ENV%" >nul
+if errorlevel 1 (
+    echo [ERROR] Failed to normalize server environment file.
     exit /b 1
 )
 exit /b 0

@@ -23,19 +23,18 @@ AMS is the TaleemX monorepo that contains the React SPA, the production Laravel 
 
 ## Quick Start (Windows) – `start.bat`
 
-The root `start.bat` provisions everything for the Laravel + React stack:
+`start.bat` is the zero-config bootstrap for the Express/Prisma API (`server/`) plus the Vite client (`client/`) that we use for QA smoke tests. From a completely fresh clone it will:
 
-1. Verifies `node`, `npm`, `php`, `composer`, and `pwsh` are on `PATH`.
-2. Runs `npm install` (workspace-aware) if needed.
-3. Runs `composer install` inside `laravel-api/` when `vendor/` is missing.
-4. Creates `laravel-api/.env` from `.env.example`, generates an `APP_KEY`, and ensures `database/database.sqlite` exists.
-5. Executes `php artisan migrate --seed` so the seeded accounts are ready.
-6. Launches `php artisan serve --host 127.0.0.1 --port 4000` and `npm run dev --workspace client` in separate PowerShell windows.
-7. Opens `http://localhost:5173` in your browser.
+1. Check that `node`, `npm`, `npx`, and `pwsh` are on `PATH`.
+2. Run `npm install --workspaces` the first time so both workspaces have dependencies.
+3. Copy `server/.env.example` to `.env` (if needed) and call `scripts/normalize-server-env.ps1` to backfill defaults and generate strong JWT secrets.
+4. Create `client/.env` with `VITE_API_BASE_URL=http://localhost:4000/api` whenever it’s missing.
+5. Ensure `server/prisma/dev.db` exists, run `npx prisma generate`, and execute `npm run migrate --workspace server` followed by `npm run seed --workspace server` to hydrate the SQLite database with QA fixtures.
+6. Launch two PowerShell windows (`npm run dev` inside `server/` and `client/`), wait a few seconds, and open `http://localhost:5173` in your default browser.
 
-Everything it touches (`node_modules`, `.env`, SQLite DB) is already gitignored, so you can run it on a clean clone and commit afterward with no noise.
+Everything it creates (`node_modules`, env files, Prisma db) is already gitignored, so cloning + running `start.bat` is all you need for a local QA environment. Need the Laravel API instead? Jump to the manual steps below.
 
-## Manual Local Setup (All Platforms)
+## Manual Local Setup (Laravel API + React)
 
 ```bash
 # 1. Install JS dependencies
@@ -60,9 +59,9 @@ cd .. && npm run dev --workspace client
 
 Set `client/.env.local` if you want to override the API origin (defaults to `/api`, which becomes `http://localhost:4000/api` when running through Vite).
 
-### Legacy Node API (Optional)
+### Node/Prisma API (QA / Legacy)
 
-Need the old Express server for regression testing?
+Need the Express server that powers the quick QA stack (the same one `start.bat` starts)?
 
 ```powershell
 npm run dev --workspace server
